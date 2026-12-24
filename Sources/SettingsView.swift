@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var displays = DisplayInfo.connected
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
+    @State private var screenSaver = ScreenSaver.isInstalled
+    @State private var screenSaverError: String?
 
     var body: some View {
         Form {
@@ -23,6 +25,16 @@ struct SettingsView: View {
                     row("All displays", $preferences.settings.wallpaper)
                 }
                 Toggle("Different wallpaper on each display", isOn: $preferences.settings.perDisplay)
+            }
+            Section {
+                Toggle("Use as screen saver", isOn: Binding(get: { screenSaver }, set: setScreenSaver))
+                if screenSaver {
+                    LabeledContent("Then pick Burrow once in System Settings") { Button("Open…") { ScreenSaver.openSystemSettings() } }
+                }
+                if let screenSaverError { Text(screenSaverError).foregroundStyle(.red) }
+                Toggle("Match the lock screen", isOn: $preferences.settings.matchLockScreen)
+            } header: { Text("When you're away") } footer: {
+                Text("Matching the lock screen replaces your macOS wallpaper with a still picture. If you use one of Apple's moving wallpapers, you'll need to pick it again after turning this off.").foregroundStyle(.secondary)
             }
             Section {
                 Picker("Scene frame rate", selection: $preferences.settings.framesPerSecond) {
@@ -55,6 +67,14 @@ struct SettingsView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie, .appleProtectedMPEG4Video]
         panel.begin { if $0 == .OK, let url = panel.url { wallpaper.wrappedValue = .video(url.path) } }
+    }
+
+    private func setScreenSaver(_ on: Bool) {
+        do {
+            if on { try ScreenSaver.install() } else { try ScreenSaver.remove() }
+            screenSaverError = nil
+        } catch { screenSaverError = error.localizedDescription }
+        screenSaver = ScreenSaver.isInstalled
     }
 
     private func setLaunchAtLogin(_ on: Bool) {

@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let preferences = Preferences()
     private let renderer: Renderer
     private var windows: [String: WallpaperWindow] = [:]
+    private lazy var lockScreen = LockScreen(preferences: preferences, renderer: renderer)
     private var locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     private var statusItem: NSStatusItem!
     private var settingsWindow: NSWindow?
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         system.addObserver(self, selector: #selector(screenLocked), name: .init("com.apple.screenIsLocked"), object: nil, suspensionBehavior: .deliverImmediately)
         system.addObserver(self, selector: #selector(screenUnlocked), name: .init("com.apple.screenIsUnlocked"), object: nil, suspensionBehavior: .deliverImmediately)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(rebuild), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(spaceChanged), name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             // No main menu in a menu bar app, so ⌘W needs handling here.
             guard let window = self?.settingsWindow, window.isKeyWindow, event.charactersIgnoringModifiers == "w",
@@ -40,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.performClose(nil)
             return nil
         }
+        ScreenSaver.updateIfInstalled()
         apply()
     }
 
@@ -63,7 +66,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.show(preferences.settings[id], on: screen, framesPerSecond: preferences.settings.framesPerSecond, renderer: renderer)
         }
         updatePlayback()
+        lockScreen.update()
     }
+
+    /// macOS keeps a wallpaper for each Space.
+    @objc private func spaceChanged() { lockScreen.update() }
 
     /// Windows made or kept while a display was asleep may not draw after it wakes, so start over with new ones.
     @objc private func rebuild() {

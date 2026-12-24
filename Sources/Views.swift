@@ -5,6 +5,15 @@ protocol WallpaperView: NSView {
     var playing: Bool { get set }
 }
 
+func makeWallpaperView(_ wallpaper: Wallpaper, renderer: Renderer) -> WallpaperView {
+    switch wallpaper {
+    case .scene(let scene): return SceneView(scene: scene, renderer: renderer)
+    // A deleted video or an unplugged drive falls back to a scene.
+    case .video(let path):
+        return FileManager.default.isReadableFile(atPath: path) ? VideoView(url: URL(fileURLWithPath: path)) : SceneView(scene: .gradient, renderer: renderer)
+    }
+}
+
 final class SceneView: MTKView, MTKViewDelegate, WallpaperView {
     private let scene: Scene
     private let renderer: Renderer

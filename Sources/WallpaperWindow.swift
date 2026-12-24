@@ -34,12 +34,7 @@ final class WallpaperWindow: NSWindow {
         if wallpaper != shown {
             shown = wallpaper
             wallpaperView?.playing = false
-            contentView = switch wallpaper {
-            case .scene(let scene): SceneView(scene: scene, renderer: renderer)
-            // A deleted video or an unplugged drive falls back to a scene.
-            case .video(let path): FileManager.default.isReadableFile(atPath: path)
-                ? VideoView(url: URL(fileURLWithPath: path)) : SceneView(scene: .gradient, renderer: renderer)
-            }
+            contentView = makeWallpaperView(wallpaper, renderer: renderer)
         }
         (contentView as? SceneView)?.preferredFramesPerSecond = framesPerSecond
         if frame != screen.frame { setFrame(screen.frame, display: true) }

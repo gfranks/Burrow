@@ -22,7 +22,15 @@ Needs an Apple Silicon Mac on macOS 14 or later.
 It needs no special permissions and makes no network requests.
 macOS may ask before Burrow opens a video kept in Desktop, Documents or Downloads.
 
-The lock screen keeps your normal macOS wallpaper. The frame rate setting applies to scenes; videos play at their own rate.
+## Screen saver and lock screen
+
+Both are off until you turn them on in Settings….
+
+- **Use as screen saver** installs a Burrow screen saver that plays whatever you've picked in the app. Choose it once in System Settings.
+- **Match the lock screen** sets your macOS wallpaper to a still of the scene or video, because macOS only animates its own wallpapers there.
+  Turning it off puts your old wallpaper back, on each Space as you visit it. Apple's moving wallpapers can't be read by other apps, so pick those again yourself.
+
+The frame rate setting applies to scenes; videos play at their own rate.
 
 ## Development
 

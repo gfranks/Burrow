@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import MetalKit
+import ScreenSaver
 
 var failures = 0
 func check(_ name: String, _ ok: Bool, _ detail: Any = "") {
@@ -32,6 +33,10 @@ check("next scene, per display", preferences.settings["A"] == .scene(.gradient) 
 preferences.settings.perDisplay = false
 preferences.settings.advance(displays: ["A", "B"])
 check("next scene, shared", preferences.settings["A"] == .scene(.stars) && preferences.settings["B"] == .scene(.stars))
+var old = try! JSONSerialization.jsonObject(with: defaults.data(forKey: "settings")!) as! [String: Any]
+old["matchLockScreen"] = nil
+defaults.set(try! JSONSerialization.data(withJSONObject: old), forKey: "settings")
+check("settings from version 1.0 still load", Preferences(defaults: defaults).settings == preferences.settings)
 defaults.removePersistentDomain(forName: suite)
 
 // Scenes
@@ -86,6 +91,31 @@ input.markAsFinished()
 var written = false
 writer.finishWriting { DispatchQueue.main.async { written = true } }
 while !written { wait(0.05) }
+
+// Lock screen pictures
+for wallpaper in [Wallpaper.scene(.waves), .video(clip.path), .video("/nonexistent.mp4")] {
+    let image = LockScreen.still(of: wallpaper, size: CGSize(width: 640, height: 360), renderer: renderer)
+    check("still of \(wallpaper.title)", (image?.width ?? 0) >= 320, image.map { "\($0.width) x \($0.height)" } ?? "none")
+}
+
+// Screen saver, loaded the way macOS does it
+if let path = ProcessInfo.processInfo.environment["BURROW_SAVER"] {
+    let saverClass = Bundle(path: path)?.principalClass as? ScreenSaverView.Type
+    let saver = saverClass.flatMap { $0.init(frame: NSRect(x: 0, y: 0, width: 640, height: 360), isPreview: false) }
+    check("screen saver loads", saver != nil)
+    if let saver {
+        let window = NSWindow(contentRect: saver.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = saver
+        window.orderFront(nil)
+        saver.startAnimation()
+        wait(0.5)
+        check("screen saver shows the wallpaper", saver.subviews.first?.frame.size == saver.frame.size, saver.subviews.first.map { "\(type(of: $0))" } ?? "nothing")
+        saver.stopAnimation()
+        check("screen saver stops", saver.subviews.isEmpty)
+        window.close()
+    }
+}
 
 // Live windows, one per display
 for screen in NSScreen.screens {
