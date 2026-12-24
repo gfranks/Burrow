@@ -5,6 +5,11 @@ final class WallpaperWindow: NSWindow {
     private var shown: Wallpaper?
     private var wallpaperView: WallpaperView? { contentView as? WallpaperView }
     var isPlaying: Bool { wallpaperView?.playing ?? false }
+    /// How far along the scene is, so a replacement window can carry on from there.
+    var seconds: Double {
+        get { (contentView as? SceneView)?.seconds ?? 0 }
+        set { (contentView as? SceneView)?.seconds = newValue }
+    }
 
     init() {
         super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
@@ -15,7 +20,9 @@ final class WallpaperWindow: NSWindow {
         hasShadow = false
         // The usual zoom on opening would leave a gap around the edges, for good if the display is asleep.
         animationBehavior = .none
-        backgroundColor = .black
+        // Until the first frame is drawn, the normal wallpaper shows through.
+        isOpaque = false
+        backgroundColor = .clear
     }
 
     override var canBecomeKey: Bool { false }
@@ -40,7 +47,10 @@ final class WallpaperWindow: NSWindow {
     }
 
     func update(allowed: Bool) {
-        wallpaperView?.playing = allowed && occlusionState.contains(.visible)
+        let visible = occlusionState.contains(.visible)
+        wallpaperView?.playing = allowed && visible
+        // Paused scenes still need a picture, at the right size.
+        if visible, !allowed { (contentView as? SceneView)?.draw() }
     }
 
     override func close() {

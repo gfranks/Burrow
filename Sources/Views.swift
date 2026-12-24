@@ -8,7 +8,8 @@ protocol WallpaperView: NSView {
 final class SceneView: MTKView, MTKViewDelegate, WallpaperView {
     private let scene: Scene
     private let renderer: Renderer
-    private(set) var seconds = 0.0
+    var seconds = 0.0
+    private(set) var frames = 0
     private var lastDraw: CFTimeInterval?
 
     init(scene: Scene, renderer: Renderer) {
@@ -43,6 +44,7 @@ final class SceneView: MTKView, MTKViewDelegate, WallpaperView {
         renderer.encode(scene, seconds: seconds, size: drawableSize, pass: pass, into: buffer)
         buffer.present(drawable)
         buffer.commit()
+        frames += 1
     }
 }
 
@@ -58,7 +60,6 @@ final class VideoView: NSView, WallpaperView {
         player.preventsDisplaySleepDuringVideoPlayback = false
         let playerLayer = AVPlayerLayer(player: player)
         playerLayer.videoGravity = .resizeAspectFill
-        playerLayer.backgroundColor = .black
         layer = playerLayer
         wantsLayer = true
     }

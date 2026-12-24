@@ -7,7 +7,16 @@ func check(_ name: String, _ ok: Bool, _ detail: Any = "") {
     print(ok ? "ok   " : "FAIL ", name, detail)
     if !ok { failures += 1 }
 }
-func wait(_ seconds: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+/// Handles app events too: without them, windows never learn that they are visible.
+func wait(_ seconds: Double) {
+    let end = Date(timeIntervalSinceNow: seconds)
+    while Date() < end {
+        if let event = NSApp.nextEvent(matching: .any, until: end, inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
+    }
+}
+_ = NSApplication.shared
+NSApp.setActivationPolicy(.accessory)
+NSApp.finishLaunching()
 
 // Settings
 let suite = "local.burrow.tests", defaults = UserDefaults(suiteName: suite)!
@@ -79,8 +88,6 @@ writer.finishWriting { DispatchQueue.main.async { written = true } }
 while !written { wait(0.05) }
 
 // Live windows, one per display
-_ = NSApplication.shared
-NSApp.setActivationPolicy(.accessory)
 for screen in NSScreen.screens {
     let window = WallpaperWindow(), name = screen.localizedName
     window.show(.scene(.waves), on: screen, framesPerSecond: 30, renderer: renderer)
@@ -91,6 +98,8 @@ for screen in NSScreen.screens {
     check("\(name): macOS shows it at full size", drawn == screen.frame.size, drawn ?? "no window")
     check("\(name): sits below desktop icons", window.level.rawValue < Int(CGWindowLevelForKey(.desktopIconWindow)))
     let visible = window.occlusionState.contains(.visible)
+    window.update(allowed: false)
+    if visible { check("\(name): shows a picture while paused", (window.contentView as! SceneView).frames == 1) }
     window.update(allowed: true)
     check("\(name): plays only when visible", window.isPlaying == visible, visible ? "visible" : "covered")
     let scene = window.contentView as! SceneView

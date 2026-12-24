@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let system = DistributedNotificationCenter.default()
         system.addObserver(self, selector: #selector(screenLocked), name: .init("com.apple.screenIsLocked"), object: nil, suspensionBehavior: .deliverImmediately)
         system.addObserver(self, selector: #selector(screenUnlocked), name: .init("com.apple.screenIsUnlocked"), object: nil, suspensionBehavior: .deliverImmediately)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(rebuild), name: NSWorkspace.screensDidWakeNotification, object: nil)
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             // No main menu in a menu bar app, so ⌘W needs handling here.
             guard let window = self?.settingsWindow, window.isKeyWindow, event.charactersIgnoringModifiers == "w",
@@ -64,12 +65,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updatePlayback()
     }
 
+    /// Windows made or kept while a display was asleep may not draw after it wakes, so start over with new ones.
+    @objc private func rebuild() {
+        let old = windows
+        windows = [:]
+        apply()
+        for (id, window) in old {
+            windows[id]?.seconds = window.seconds
+            window.close()
+        }
+    }
+
     @objc private func updatePlayback() {
         for window in windows.values { window.update(allowed: !locked && !preferences.settings.paused) }
     }
 
     @objc private func screenLocked() { locked = true; updatePlayback() }
-    @objc private func screenUnlocked() { locked = false; updatePlayback() }
+    @objc private func screenUnlocked() { locked = false; rebuild() }
     @objc private func nextScene() { preferences.settings.advance(displays: Array(windows.keys)) }
     @objc private func togglePause() { preferences.settings.paused.toggle() }
 
