@@ -1,0 +1,8 @@
+#!/bin/bash
+# Checks settings and scenes, then briefly shows test wallpapers on each display. Pass a folder to save pictures of the scenes there.
+set -euo pipefail
+cd "$(dirname "$0")"
+mkdir -p build/test
+cp Tests/tests.swift build/test/main.swift
+swiftc -swift-version 5 Sources/{Settings,Shaders,Renderer,Views,WallpaperWindow}.swift build/test/main.swift -o build/test/run
+build/test/run "$@"
