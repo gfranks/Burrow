@@ -69,7 +69,7 @@ final class LockScreen {
     /// Each picture has its own name, because macOS ignores a changed file with the same one.
     static func file(for wallpaper: Wallpaper, size: CGSize) -> URL {
         var key = "\(wallpaper)|\(Int(size.width))x\(Int(size.height))"
-        if case .video(let path) = wallpaper, let made = try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date {
+        if let path = wallpaper.file?.path, let made = try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date {
             key += "|\(made.timeIntervalSince1970)"
         }
         let name = SHA256.hash(data: Data(key.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
@@ -88,6 +88,8 @@ final class LockScreen {
     static func still(of wallpaper: Wallpaper, size: CGSize, renderer: Renderer) -> CGImage? {
         switch wallpaper {
         case .scene(let scene): return renderer.image(of: scene, seconds: 20, size: size)
+        case .image(let path):
+            return loadImage(path, longestSide: ImageView.longestSide) ?? renderer.image(of: .gradient, seconds: 20, size: size)
         case .video(let path):
             guard FileManager.default.isReadableFile(atPath: path) else { return renderer.image(of: .gradient, seconds: 20, size: size) }
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: path)))

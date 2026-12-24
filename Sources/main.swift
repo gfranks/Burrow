@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let preferences = Preferences()
     private let renderer: Renderer
     private var windows: [String: WallpaperWindow] = [:]
@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool ?? false
     private var statusItem: NSStatusItem!
     private var settingsWindow: NSWindow?
+    private lazy var thumbnails = Thumbnails(renderer: renderer)
     private let pauseItem = NSMenuItem(title: "Pause", action: #selector(togglePause), keyEquivalent: "")
 
     init(renderer: Renderer) { self.renderer = renderer }
@@ -94,15 +95,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func showSettings() {
         if settingsWindow == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(preferences: preferences)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(preferences: preferences, renderer: renderer, thumbnails: thumbnails)))
             window.title = "Burrow Settings"
-            window.styleMask = [.titled, .closable]
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.delegate = self
             window.isReleasedWhenClosed = false
+            window.setContentSize(NSSize(width: 720, height: 600))
             window.center()
+            window.setFrameAutosaveName("Settings")
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Nothing in Settings needs to keep running once it's closed.
+    func windowWillClose(_: Notification) {
+        settingsWindow?.contentViewController = nil
+        settingsWindow = nil
     }
 }
 

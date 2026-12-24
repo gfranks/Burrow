@@ -7,7 +7,8 @@ Native Apple Silicon live wallpaper for the Mac, run from the menu bar. Sibling 
 <img src="Icon/waves.png" width="860" alt="The Waves scene: a low sun over layers of rolling purple waves">
 
 - Three scenes drawn live on the GPU: Gradient, Starfield and Waves.
-- Or your own MP4, M4V or MOV video, looped without sound and cropped to fill the display.
+- Or your own videos (MP4, M4V, MOV), looped without sound, and pictures (JPEG, PNG, HEIC, TIFF, WebP, AVIF, BMP). Both are cropped to fill the display.
+- A library with previews of everything. Point at one to see it move, click it to switch.
 - The same wallpaper everywhere, or a different one on each display.
 - Pauses by itself on any display that is covered, asleep or locked.
 
@@ -19,15 +20,26 @@ Needs an Apple Silicon Mac on macOS 14 or later.
 2. Open it. The app isn't notarized by Apple, so macOS blocks it the first time: go to System Settings → Privacy & Security and click **Open Anyway**.
 3. Click the rabbit ears in the menu bar to change scenes or open Settings…
 
+## Your own videos and pictures
+
+Settings… shows everything in one folder, `~/Movies/Burrow` unless you change it. Add to it in either of two ways:
+
+- Click **Add…**, or drag files into the window. Burrow copies them and leaves the originals alone.
+- Put files in the folder yourself. They appear within a couple of seconds.
+
+Right-click one to show it in Finder or move it to the Trash. Changing the folder doesn't move any files.
+
+## Privacy
+
 It needs no special permissions and makes no network requests.
-macOS may ask before Burrow opens a video kept in Desktop, Documents or Downloads.
+macOS may ask before Burrow opens files kept in Desktop, Documents or Downloads.
 
 ## Screen saver and lock screen
 
 Both are off until you turn them on in Settings….
 
 - **Use as screen saver** installs a Burrow screen saver that plays whatever you've picked in the app. Choose it once in System Settings.
-- **Match the lock screen** sets your macOS wallpaper to a still of the scene or video, because macOS only animates its own wallpapers there.
+- **Match the lock screen** sets your macOS wallpaper to a still of the wallpaper, because macOS only animates its own wallpapers there.
   Turning it off puts your old wallpaper back, on each Space as you visit it. Apple's moving wallpapers can't be read by other apps, so pick those again yourself.
 
 The frame rate setting applies to scenes; videos play at their own rate.

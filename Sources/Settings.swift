@@ -16,17 +16,25 @@ enum Scene: String, CaseIterable, Codable, Identifiable {
 enum Wallpaper: Codable, Hashable {
     case scene(Scene)
     case video(String)
+    case image(String)
 
     var title: String {
         switch self {
         case .scene(let scene): scene.title
-        case .video(let path): (path as NSString).lastPathComponent
+        case .video(let path), .image(let path): ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         }
     }
+    var file: URL? {
+        switch self {
+        case .scene: nil
+        case .video(let path), .image(let path): URL(fileURLWithPath: path)
+        }
+    }
+    var isImage: Bool { if case .image = self { true } else { false } }
     var next: Wallpaper {
         switch self {
         case .scene(let scene): .scene(scene.next)
-        case .video: .scene(Scene.allCases[0])
+        case .video, .image: .scene(Scene.allCases[0])
         }
     }
 }
@@ -39,6 +47,8 @@ struct Settings: Codable, Equatable {
     var framesPerSecond = 30
     var paused = false
     var matchLockScreen = false
+    /// Where the library is, if not in the usual place.
+    var folder: String?
 
     subscript(display: String) -> Wallpaper {
         get { perDisplay ? displays[display] ?? wallpaper : wallpaper }
@@ -48,6 +58,12 @@ struct Settings: Codable, Equatable {
     mutating func advance(displays ids: [String]) {
         guard perDisplay else { return wallpaper = wallpaper.next }
         for id in ids { self[id] = self[id].next }
+    }
+
+    /// Replaces a wallpaper that's gone.
+    mutating func forget(_ gone: Wallpaper) {
+        if wallpaper == gone { wallpaper = .scene(.gradient) }
+        displays = displays.mapValues { $0 == gone ? .scene(.gradient) : $0 }
     }
 }
 
@@ -62,6 +78,7 @@ extension Settings {
         framesPerSecond = try saved.decodeIfPresent(Int.self, forKey: .framesPerSecond) ?? framesPerSecond
         paused = try saved.decodeIfPresent(Bool.self, forKey: .paused) ?? paused
         matchLockScreen = try saved.decodeIfPresent(Bool.self, forKey: .matchLockScreen) ?? matchLockScreen
+        folder = try saved.decodeIfPresent(String.self, forKey: .folder)
     }
 
     /// Reads the app's settings from another process, where UserDefaults would look in the wrong place.

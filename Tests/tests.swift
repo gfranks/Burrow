@@ -37,6 +37,12 @@ var old = try! JSONSerialization.jsonObject(with: defaults.data(forKey: "setting
 old["matchLockScreen"] = nil
 defaults.set(try! JSONSerialization.data(withJSONObject: old), forKey: "settings")
 check("settings from version 1.0 still load", Preferences(defaults: defaults).settings == preferences.settings)
+preferences.settings.folder = "/tmp/elsewhere"
+preferences.settings.wallpaper = .image("/tmp/a.png")
+check("folder and picture survive relaunch", Preferences(defaults: defaults).settings == preferences.settings)
+check("the library follows the chosen folder", preferences.settings.libraryFolder.path == "/tmp/elsewhere" && Settings().libraryFolder == Library.standardFolder)
+preferences.settings.forget(.image("/tmp/a.png"))
+check("a trashed wallpaper is replaced", preferences.settings.wallpaper == .scene(.gradient))
 defaults.removePersistentDomain(forName: suite)
 
 // Scenes
@@ -92,8 +98,56 @@ var written = false
 writer.finishWriting { DispatchQueue.main.async { written = true } }
 while !written { wait(0.05) }
 
+// Library
+let files = FileManager.default, scratch = files.temporaryDirectory.appendingPathComponent("burrow-tests-\(UUID().uuidString)")
+let folder = scratch.appendingPathComponent("Library"), source = scratch.appendingPathComponent("Source")
+try files.createDirectory(at: source, withIntermediateDirectories: true)
+/// Red on top, blue below, with a see-through strip on the left if asked.
+func picture(_ name: String, _ width: Int, _ height: Int, type: String, orientation: Int = 1, clear: Bool = false) -> URL {
+    let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: clear ? width / 4 : 0, y: height / 2, width: width, height: height / 2))
+    context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: clear ? width / 4 : 0, y: 0, width: width, height: height / 2))
+    let url = source.appendingPathComponent(name), out = CGImageDestinationCreateWithURL(url as CFURL, type as CFString, 1, nil)!
+    CGImageDestinationAddImage(out, context.makeImage()!, [kCGImagePropertyOrientation: orientation] as CFDictionary)
+    CGImageDestinationFinalize(out)
+    return url
+}
+let photo = picture("Photo 10.jpg", 640, 360, type: "public.jpeg"), sideways = picture("Photo 9.heic", 640, 360, type: "public.heic", orientation: 6)
+let clear = picture("clear.png", 640, 360, type: "public.png", clear: true)
+let text = source.appendingPathComponent("notes.txt")
+try Data("hello".utf8).write(to: text)
+check("an empty or missing folder is an empty library", Library.items(in: folder).isEmpty)
+let added = try Library.add(photo, to: folder)
+check("adding copies and keeps the original", added == .image(folder.path + "/Photo 10.jpg") && files.contentsEqual(atPath: photo.path, andPath: added.file!.path))
+let again = try Library.add(photo, to: folder)
+check("a second file with the same name doesn't replace the first", again == .image(folder.path + "/Photo 10 2.jpg"))
+check("adding a file that's already there changes nothing", try Library.add(added.file!, to: folder) == added && Library.items(in: folder).count == 2)
+_ = try Library.add(sideways, to: folder)
+_ = try Library.add(clip, to: folder)
+check("other kinds of file are refused", (try? Library.add(text, to: folder)) == nil && (try? Library.add(source, to: folder)) == nil)
+try files.copyItem(at: text, to: folder.appendingPathComponent("notes.txt"))
+try files.createDirectory(at: folder.appendingPathComponent("folder.mp4"), withIntermediateDirectories: true)
+let listed = Library.items(in: folder).map(\.wallpaper.title)
+check("lists only videos and pictures, in order", listed == ["burrow-test", "Photo 9", "Photo 10", "Photo 10 2"], listed)
+check("no half-copied files are left", try files.contentsOfDirectory(atPath: folder.path).allSatisfy { !$0.hasSuffix(".partial") })
+let turned = loadImage(sideways.path, longestSide: 4000)
+check("pictures are shown the right way up", turned.map { [$0.width, $0.height] } == [360, 640], turned.map { "\($0.width) x \($0.height)" } ?? "none")
+check("large pictures are scaled down", loadImage(photo.path, longestSide: 320)?.width == 320)
+check("transparency is flattened", loadImage(clear.path, longestSide: 640)?.alphaInfo == .noneSkipLast)
+let thumbnails = Thumbnails(renderer: renderer)
+var previews: [Bool]?
+Task {
+    var made: [Bool] = []
+    for item in Library.items(in: folder) + [Library.Item(wallpaper: .scene(.stars))] { made.append(await thumbnails.image(for: item) != nil) }
+    let result = made
+    await MainActor.run { previews = result }
+}
+while previews == nil { wait(0.05) }
+check("everything gets a preview", previews == [true, true, true, true, true], previews!)
+
 // Lock screen pictures
-for wallpaper in [Wallpaper.scene(.waves), .video(clip.path), .video("/nonexistent.mp4")] {
+for wallpaper in [Wallpaper.scene(.waves), .image(photo.path), .image("/nonexistent.png"), .video(clip.path), .video("/nonexistent.mp4")] {
     let image = LockScreen.still(of: wallpaper, size: CGSize(width: 640, height: 360), renderer: renderer)
     check("still of \(wallpaper.title)", (image?.width ?? 0) >= 320, image.map { "\($0.width) x \($0.height)" } ?? "none")
 }
@@ -153,8 +207,22 @@ for screen in NSScreen.screens {
         last = now
     }
     check("\(name): video loops", wraps >= 1, wraps)
+    let doomed = try Library.add(photo, to: folder)
+    window.show(doomed, on: screen, framesPerSecond: 30, renderer: renderer)
+    wait(0.5)
+    check("\(name): shows a picture", (window.contentView as? ImageView)?.layer?.contents != nil)
+    let bin = scratch.appendingPathComponent("bin")
+    try files.moveItem(at: doomed.file!, to: bin)
+    try files.copyItem(at: photo, to: doomed.file!)
+    wait(1)
+    check("\(name): a replaced file is loaded again", (window.contentView as? ImageView)?.layer?.contents != nil)
+    try files.removeItem(at: bin)
+    try files.removeItem(at: doomed.file!)
+    wait(1)
+    check("\(name): a deleted file falls back to a scene", window.contentView is SceneView)
     window.close()
 }
-try? FileManager.default.removeItem(at: clip)
+try? files.removeItem(at: clip)
+try? files.removeItem(at: scratch)
 print(failures == 0 ? "All passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

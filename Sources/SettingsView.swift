@@ -1,7 +1,6 @@
 import AppKit
 import ServiceManagement
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct DisplayInfo: Identifiable, Equatable {
     let id: String, name: String
@@ -10,7 +9,23 @@ struct DisplayInfo: Identifiable, Equatable {
 
 struct SettingsView: View {
     @ObservedObject var preferences: Preferences
+    let renderer: Renderer
+    let thumbnails: Thumbnails
     @State private var displays = DisplayInfo.connected
+
+    var body: some View {
+        TabView {
+            LibraryView(preferences: preferences, renderer: renderer, thumbnails: thumbnails, displays: displays).tabItem { Text("Wallpapers") }
+            GeneralView(preferences: preferences).tabItem { Text("General") }
+        }
+        .padding(.top, 8)
+        .frame(minWidth: 560, idealWidth: 720, minHeight: 440, idealHeight: 600)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in displays = DisplayInfo.connected }
+    }
+}
+
+struct GeneralView: View {
+    @ObservedObject var preferences: Preferences
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var screenSaver = ScreenSaver.isInstalled
@@ -18,14 +33,6 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Wallpaper") {
-                if preferences.settings.perDisplay {
-                    ForEach(displays) { row($0.name, $preferences.settings[$0.id]) }
-                } else {
-                    row("All displays", $preferences.settings.wallpaper)
-                }
-                Toggle("Different wallpaper on each display", isOn: $preferences.settings.perDisplay)
-            }
             Section {
                 Toggle("Use as screen saver", isOn: Binding(get: { screenSaver }, set: setScreenSaver))
                 if screenSaver {
@@ -48,25 +55,6 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in displays = DisplayInfo.connected }
-    }
-
-    private func row(_ name: String, _ wallpaper: Binding<Wallpaper>) -> some View {
-        HStack {
-            Picker(name, selection: wallpaper) {
-                ForEach(Scene.allCases) { Text($0.title).tag(Wallpaper.scene($0)) }
-                if case .video = wallpaper.wrappedValue { Text(wallpaper.wrappedValue.title).tag(wallpaper.wrappedValue) }
-            }
-            Button("Choose Video…") { chooseVideo(wallpaper) }
-        }
-    }
-
-    private func chooseVideo(_ wallpaper: Binding<Wallpaper>) {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.mpeg4Movie, .quickTimeMovie, .appleProtectedMPEG4Video]
-        panel.begin { if $0 == .OK, let url = panel.url { wallpaper.wrappedValue = .video(url.path) } }
     }
 
     private func setScreenSaver(_ on: Bool) {

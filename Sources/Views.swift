@@ -8,9 +8,10 @@ protocol WallpaperView: NSView {
 func makeWallpaperView(_ wallpaper: Wallpaper, renderer: Renderer) -> WallpaperView {
     switch wallpaper {
     case .scene(let scene): return SceneView(scene: scene, renderer: renderer)
-    // A deleted video or an unplugged drive falls back to a scene.
-    case .video(let path):
-        return FileManager.default.isReadableFile(atPath: path) ? VideoView(url: URL(fileURLWithPath: path)) : SceneView(scene: .gradient, renderer: renderer)
+    // A deleted file or an unplugged drive falls back to a scene.
+    case .video(let path), .image(let path):
+        guard FileManager.default.isReadableFile(atPath: path) else { return SceneView(scene: .gradient, renderer: renderer) }
+        return wallpaper.isImage ? ImageView(path: path) : VideoView(url: URL(fileURLWithPath: path))
     }
 }
 
@@ -55,6 +56,40 @@ final class SceneView: MTKView, MTKViewDelegate, WallpaperView {
         buffer.commit()
         frames += 1
     }
+}
+
+/// Reads a picture the right way up, no larger than asked, and without transparency.
+func loadImage(_ path: String, longestSide: Int) -> CGImage? {
+    guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+          let image = CGImageSourceCreateThumbnailAtIndex(source, CGImageSourceGetPrimaryImageIndex(source), [
+              kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+              kCGImageSourceThumbnailMaxPixelSize: longestSide] as CFDictionary) else { return nil }
+    if [.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo) { return image }
+    guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return image }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return context.makeImage()
+}
+
+final class ImageView: NSView, WallpaperView {
+    /// Enough for a 6K display, without keeping a huge photo in memory.
+    static let longestSide = 6144
+    var playing = false
+
+    init(path: String) {
+        super.init(frame: .zero)
+        let picture = CALayer()
+        picture.contentsGravity = .resizeAspectFill
+        picture.masksToBounds = true
+        layer = picture
+        wantsLayer = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let image = loadImage(path, longestSide: Self.longestSide)
+            DispatchQueue.main.async { picture.contents = image }
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
 }
 
 final class VideoView: NSView, WallpaperView {
