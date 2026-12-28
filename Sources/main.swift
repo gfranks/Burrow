@@ -64,7 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         for (id, screen) in screens {
             let window = windows[id] ?? WallpaperWindow()
             windows[id] = window
-            window.show(preferences.settings[id], on: screen, framesPerSecond: preferences.settings.framesPerSecond, renderer: renderer)
+            window.show(preferences.settings[id], placement: preferences.settings.placements[id] ?? .fill, on: screen,
+                        framesPerSecond: preferences.settings.framesPerSecond, renderer: renderer)
         }
         updatePlayback()
         lockScreen.update()

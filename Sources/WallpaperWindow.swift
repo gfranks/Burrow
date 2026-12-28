@@ -3,6 +3,7 @@ import AppKit
 /// Sits above the macOS wallpaper and below the desktop icons.
 final class WallpaperWindow: NSWindow {
     private var shown: Wallpaper?
+    private var placement = Placement.fill
     private var allowed = false
     private var watch: DispatchSourceFileSystemObject?
     private var wallpaperView: WallpaperView? { contentView as? WallpaperView }
@@ -32,19 +33,21 @@ final class WallpaperWindow: NSWindow {
     // macOS would otherwise keep the window clear of the menu bar.
     override func constrainFrameRect(_ frame: NSRect, to _: NSScreen?) -> NSRect { frame }
 
-    func show(_ wallpaper: Wallpaper, on screen: NSScreen, framesPerSecond: Int, renderer: Renderer) {
+    func show(_ wallpaper: Wallpaper, placement: Placement = .fill, on screen: NSScreen, framesPerSecond: Int, renderer: Renderer) {
+        self.placement = placement
         if wallpaper != shown {
             shown = wallpaper
             load(wallpaper, framesPerSecond: framesPerSecond, renderer: renderer)
         }
         (contentView as? SceneView)?.preferredFramesPerSecond = framesPerSecond
+        (contentView as? PictureView)?.placement = placement
         if frame != screen.frame { setFrame(screen.frame, display: true) }
         orderFront(nil)
     }
 
     private func load(_ wallpaper: Wallpaper, framesPerSecond: Int, renderer: Renderer) {
         wallpaperView?.playing = false
-        contentView = makeWallpaperView(wallpaper, renderer: renderer)
+        contentView = makeWallpaperView(wallpaper, placement: placement, renderer: renderer)
         (contentView as? SceneView)?.preferredFramesPerSecond = framesPerSecond
         watch?.cancel()
         watch = nil

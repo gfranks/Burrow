@@ -39,11 +39,41 @@ enum Wallpaper: Codable, Hashable {
     }
 }
 
+/// How a video or picture sits on a display with a different shape. Scenes are drawn to fit any display.
+enum Placement: String, CaseIterable, Codable, Identifiable {
+    case fill, top, bottom, fit
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .fill: "Fill"
+        case .top: "Fill from the top"
+        case .bottom: "Fill from the bottom"
+        case .fit: "Fit"
+        }
+    }
+
+    /// Where the whole picture goes, in coordinates that start at the bottom left. What falls outside the bounds is cut off.
+    func frame(for picture: CGSize, in bounds: CGRect) -> CGRect {
+        guard picture.width > 0, picture.height > 0 else { return bounds }
+        let across = bounds.width / picture.width, down = bounds.height / picture.height
+        let scale = self == .fit ? min(across, down) : max(across, down)
+        let size = CGSize(width: picture.width * scale, height: picture.height * scale)
+        let y = switch self {
+        case .fill, .fit: bounds.midY - size.height / 2
+        case .top: bounds.maxY - size.height
+        case .bottom: bounds.minY
+        }
+        return CGRect(origin: CGPoint(x: bounds.midX - size.width / 2, y: y), size: size)
+    }
+}
+
 struct Settings: Codable, Equatable {
     var wallpaper = Wallpaper.scene(.gradient)
     var perDisplay = false
     /// Keyed by display UUID. Displays without an entry use `wallpaper`.
     var displays: [String: Wallpaper] = [:]
+    /// Keyed by display UUID. Displays without an entry are filled.
+    var placements: [String: Placement] = [:]
     var framesPerSecond = 30
     var paused = false
     var matchLockScreen = false
@@ -75,6 +105,7 @@ extension Settings {
         wallpaper = try saved.decodeIfPresent(Wallpaper.self, forKey: .wallpaper) ?? wallpaper
         perDisplay = try saved.decodeIfPresent(Bool.self, forKey: .perDisplay) ?? perDisplay
         displays = try saved.decodeIfPresent([String: Wallpaper].self, forKey: .displays) ?? displays
+        placements = try saved.decodeIfPresent([String: Placement].self, forKey: .placements) ?? placements
         framesPerSecond = try saved.decodeIfPresent(Int.self, forKey: .framesPerSecond) ?? framesPerSecond
         paused = try saved.decodeIfPresent(Bool.self, forKey: .paused) ?? paused
         matchLockScreen = try saved.decodeIfPresent(Bool.self, forKey: .matchLockScreen) ?? matchLockScreen

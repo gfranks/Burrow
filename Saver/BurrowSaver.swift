@@ -21,7 +21,8 @@ final class BurrowSaverView: ScreenSaverView {
         // The home folder macOS reports here is the screen saver host's own container.
         let home = getpwuid(getuid()).map { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
         let settings = Settings(preferencesFile: URL(fileURLWithPath: home + "/Library/Preferences/local.burrow.plist"))
-        let view = makeWallpaperView(settings[(window?.screen ?? NSScreen.main)?.uuid ?? ""], renderer: renderer)
+        let display = (window?.screen ?? NSScreen.main)?.uuid ?? ""
+        let view = makeWallpaperView(settings[display], placement: settings.placements[display] ?? .fill, renderer: renderer)
         (view as? SceneView)?.preferredFramesPerSecond = settings.framesPerSecond
         view.frame = bounds
         view.autoresizingMask = [.width, .height]

@@ -24,12 +24,12 @@ final class LockScreen {
         let current = generation, renderer = renderer
         for screen in NSScreen.screens {
             guard preferences.settings.matchLockScreen else { restore(screen); continue }
-            let wallpaper = preferences.settings[screen.uuid]
+            let wallpaper = preferences.settings[screen.uuid], placement = preferences.settings.placements[screen.uuid] ?? .fill
             let size = CGSize(width: screen.frame.width * screen.backingScaleFactor, height: screen.frame.height * screen.backingScaleFactor)
-            let file = Self.file(for: wallpaper, size: size)
+            let file = Self.file(for: wallpaper, placement: placement, size: size)
             if Self.isOurs(screen), NSWorkspace.shared.desktopImageURL(for: screen)?.lastPathComponent == file.lastPathComponent { continue }
             DispatchQueue.global(qos: .utility).async { [weak self] in
-                guard FileManager.default.fileExists(atPath: file.path) || Self.write(Self.still(of: wallpaper, size: size, renderer: renderer), to: file) else { return }
+                guard FileManager.default.fileExists(atPath: file.path) || Self.write(Self.still(of: wallpaper, placement: placement, size: size, renderer: renderer), to: file) else { return }
                 DispatchQueue.main.async {
                     guard let self, self.generation == current else { return }
                     self.set(file, on: screen)
@@ -67,8 +67,9 @@ final class LockScreen {
     }
 
     /// Each picture has its own name, because macOS ignores a changed file with the same one.
-    static func file(for wallpaper: Wallpaper, size: CGSize) -> URL {
+    static func file(for wallpaper: Wallpaper, placement: Placement = .fill, size: CGSize) -> URL {
         var key = "\(wallpaper)|\(Int(size.width))x\(Int(size.height))"
+        if wallpaper.file != nil, placement != .fill { key += "|\(placement)" }
         if let path = wallpaper.file?.path, let made = try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date {
             key += "|\(made.timeIntervalSince1970)"
         }
@@ -85,7 +86,23 @@ final class LockScreen {
         } catch { return false }
     }
 
-    static func still(of wallpaper: Wallpaper, size: CGSize, renderer: Renderer) -> CGImage? {
+    static func still(of wallpaper: Wallpaper, placement: Placement = .fill, size: CGSize, renderer: Renderer) -> CGImage? {
+        let picture = still(of: wallpaper, size: size, renderer: renderer)
+        // macOS fills the display with the middle of the picture by itself.
+        guard placement != .fill, let picture, let file = wallpaper.file, FileManager.default.isReadableFile(atPath: file.path),
+              let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.displayP3)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return picture }
+        context.interpolationQuality = .high
+        let bounds = CGRect(origin: .zero, size: size)
+        func draw(_ image: CGImage, _ placement: Placement) {
+            context.draw(image, in: placement.frame(for: CGSize(width: image.width, height: image.height), in: bounds))
+        }
+        if placement == .fit, let backdrop = makeBackdrop(of: wallpaper) { draw(backdrop, .fill) }
+        draw(picture, placement)
+        return context.makeImage()
+    }
+
+    private static func still(of wallpaper: Wallpaper, size: CGSize, renderer: Renderer) -> CGImage? {
         switch wallpaper {
         case .scene(let scene): return renderer.image(of: scene, seconds: 20, size: size)
         case .image(let path):

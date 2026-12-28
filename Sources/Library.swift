@@ -1,4 +1,3 @@
-import AVFoundation
 import AppKit
 import UniformTypeIdentifiers
 
@@ -79,13 +78,7 @@ actor Thumbnails {
     private func make(_ wallpaper: Wallpaper) -> CGImage? {
         switch wallpaper {
         case .scene(let scene): return renderer.image(of: scene, seconds: 20, size: Self.size)
-        case .image(let path): return loadImage(path, longestSide: Int(Self.size.width * 1.5))
-        case .video(let path):
-            let asset = AVURLAsset(url: URL(fileURLWithPath: path)), generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: Self.size.width * 1.5, height: 0)
-            // A second in, since many videos fade in from black.
-            return (try? generator.copyCGImage(at: CMTime(seconds: 1, preferredTimescale: 600), actualTime: nil)) ?? (try? generator.copyCGImage(at: .zero, actualTime: nil))
+        case .image, .video: return smallPicture(of: wallpaper, width: Int(Self.size.width * 1.5))
         }
     }
 }

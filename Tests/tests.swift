@@ -41,6 +41,11 @@ preferences.settings.folder = "/tmp/elsewhere"
 preferences.settings.wallpaper = .image("/tmp/a.png")
 check("folder and picture survive relaunch", Preferences(defaults: defaults).settings == preferences.settings)
 check("the library follows the chosen folder", preferences.settings.libraryFolder.path == "/tmp/elsewhere" && Settings().libraryFolder == Library.standardFolder)
+preferences.settings.placements["A"] = .fit
+check("placement survives relaunch", Preferences(defaults: defaults).settings.placements == ["A": .fit])
+let wide = CGRect(x: 0, y: 0, width: 3440, height: 1440), hd = CGSize(width: 3840, height: 2160)
+check("fit shows it all, in the middle", Placement.fit.frame(for: hd, in: wide) == CGRect(x: 440, y: 0, width: 2560, height: 1440))
+check("fill covers the display from the middle, top or bottom", [Placement.fill, .top, .bottom].map { $0.frame(for: hd, in: wide) } == [-247.5, -495, 0].map { CGRect(x: 0, y: $0, width: 3440, height: 1935) })
 preferences.settings.forget(.image("/tmp/a.png"))
 check("a trashed wallpaper is replaced", preferences.settings.wallpaper == .scene(.gradient))
 defaults.removePersistentDomain(forName: suite)
@@ -152,6 +157,20 @@ for wallpaper in [Wallpaper.scene(.waves), .image(photo.path), .image("/nonexist
     check("still of \(wallpaper.title)", (image?.width ?? 0) >= 320, image.map { "\($0.width) x \($0.height)" } ?? "none")
 }
 
+func colour(_ image: CGImage, _ x: Double, _ y: Double) -> [Int] {
+    let c = NSBitmapImageRep(cgImage: image).colorAt(x: Int(Double(image.width) * x), y: Int(Double(image.height) * y))!.usingColorSpace(.sRGB)!
+    return [c.redComponent, c.greenComponent, c.blueComponent].map { Int($0 * 255) }
+}
+// The picture is red above blue, and twice as tall as fits here.
+let band = CGSize(width: 1280, height: 360)
+let kept = [Placement.top, .bottom, .fit].map { LockScreen.still(of: .image(photo.path), placement: $0, size: band, renderer: renderer)! }
+check("placed stills are the display's size", kept.allSatisfy { $0.width == 1280 && $0.height == 360 })
+let (high, low) = (colour(kept[0], 0.5, 0.9), colour(kept[1], 0.5, 0.1))
+check("top keeps the top, bottom keeps the bottom", high[0] > 200 && high[2] < 60 && low[2] > 200 && low[0] < 60, (high, low))
+let (inside, beside) = (colour(kept[2], 0.5, 0.1), colour(kept[2], 0.05, 0.1))
+check("fit has a darker copy at the sides", inside[0] > 200 && beside[0] > 80 && beside[0] < inside[0] - 20, (inside, beside))
+check("each placement has its own still", Set(Placement.allCases.map { LockScreen.file(for: added, placement: $0, size: band) }).count == 4)
+
 // Screen saver, loaded the way macOS does it
 if let path = ProcessInfo.processInfo.environment["BURROW_SAVER"] {
     let saverClass = Bundle(path: path)?.principalClass as? ScreenSaverView.Type
@@ -198,6 +217,12 @@ for screen in NSScreen.screens {
     check("\(name): missing video falls back to a scene", window.contentView is SceneView)
     window.show(.video(clip.path), on: screen, framesPerSecond: 30, renderer: renderer)
     let video = window.contentView as! VideoView
+    wait(0.5)
+    window.show(.video(clip.path), placement: .fit, on: screen, framesPerSecond: 30, renderer: renderer)
+    let fitted = Placement.fit.frame(for: CGSize(width: 320, height: 180), in: CGRect(origin: .zero, size: screen.frame.size))
+    check("\(name): changing to fit keeps the video going", window.contentView === video && video.picture.frame == fitted && !video.picture.isHidden, video.picture.frame)
+    wait(0.5)
+    check("\(name): fit has a backdrop", video.backdrop.contents != nil && !video.backdrop.isHidden)
     var wraps = 0, last = 0.0
     video.playing = true
     for _ in 0..<60 {
@@ -210,12 +235,12 @@ for screen in NSScreen.screens {
     let doomed = try Library.add(photo, to: folder)
     window.show(doomed, on: screen, framesPerSecond: 30, renderer: renderer)
     wait(0.5)
-    check("\(name): shows a picture", (window.contentView as? ImageView)?.layer?.contents != nil)
+    check("\(name): shows a picture", (window.contentView as? ImageView)?.picture.contents != nil)
     let bin = scratch.appendingPathComponent("bin")
     try files.moveItem(at: doomed.file!, to: bin)
     try files.copyItem(at: photo, to: doomed.file!)
     wait(1)
-    check("\(name): a replaced file is loaded again", (window.contentView as? ImageView)?.layer?.contents != nil)
+    check("\(name): a replaced file is loaded again", (window.contentView as? ImageView)?.picture.contents != nil)
     try files.removeItem(at: bin)
     try files.removeItem(at: doomed.file!)
     wait(1)

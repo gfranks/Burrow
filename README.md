@@ -7,7 +7,7 @@ Native Apple Silicon live wallpaper for the Mac, run from the menu bar. Sibling 
 <img src="Icon/waves.png" width="860" alt="The Waves scene: a low sun over layers of rolling purple waves">
 
 - Three scenes drawn live on the GPU: Gradient, Starfield and Waves.
-- Or your own videos (MP4, M4V, MOV), looped without sound, and pictures (JPEG, PNG, HEIC, TIFF, WebP, AVIF, BMP). Both are cropped to fill the display.
+- Or your own videos (MP4, M4V, MOV), looped without sound, and pictures (JPEG, PNG, HEIC, TIFF, WebP, AVIF, BMP). On each display, choose whether they fill it or fit inside it.
 - A library with previews of everything. Point at one to see it move, click it to switch.
 - The same wallpaper everywhere, or a different one on each display.
 - Pauses by itself on any display that is covered, asleep or locked.
@@ -28,6 +28,13 @@ Settings… shows everything in one folder, `~/Movies/Burrow` unless you change 
 - Put files in the folder yourself. They appear within a couple of seconds.
 
 Right-click one to show it in Finder or move it to the Trash. Changing the folder doesn't move any files.
+
+### When the shape doesn't match
+
+Under **General** in Settings…, each display has its own choice:
+
+- **Fill** covers the display and cuts off what doesn't fit. It keeps the middle, or choose **Fill from the top** or **Fill from the bottom**.
+- **Fit** shows the whole picture, with a blurred, darkened copy of it around the edges. For a video, that copy is a still.
 
 ## Privacy
 

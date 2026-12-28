@@ -16,7 +16,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             LibraryView(preferences: preferences, renderer: renderer, thumbnails: thumbnails, displays: displays).tabItem { Text("Wallpapers") }
-            GeneralView(preferences: preferences).tabItem { Text("General") }
+            GeneralView(preferences: preferences, displays: displays).tabItem { Text("General") }
         }
         .padding(.top, 8)
         .frame(minWidth: 560, idealWidth: 720, minHeight: 440, idealHeight: 600)
@@ -26,6 +26,7 @@ struct SettingsView: View {
 
 struct GeneralView: View {
     @ObservedObject var preferences: Preferences
+    let displays: [DisplayInfo]
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
     @State private var screenSaver = ScreenSaver.isInstalled
@@ -33,6 +34,16 @@ struct GeneralView: View {
 
     var body: some View {
         Form {
+            Section {
+                ForEach(displays) { display in
+                    Picker(display.name, selection: Binding(get: { preferences.settings.placements[display.id] ?? .fill },
+                                                            set: { preferences.settings.placements[display.id] = $0 })) {
+                        ForEach(Placement.allCases) { Text($0.title).tag($0) }
+                    }
+                }
+            } header: { Text("Videos and pictures") } footer: {
+                Text("Fill covers the whole display and cuts off what doesn't fit. Fit shows the whole picture, with a blurred copy of it around the edges.").foregroundStyle(.secondary)
+            }
             Section {
                 Toggle("Use as screen saver", isOn: Binding(get: { screenSaver }, set: setScreenSaver))
                 if screenSaver {

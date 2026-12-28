@@ -1,17 +1,20 @@
 import AVFoundation
+import CoreImage.CIFilterBuiltins
 import MetalKit
 
 protocol WallpaperView: NSView {
     var playing: Bool { get set }
 }
 
-func makeWallpaperView(_ wallpaper: Wallpaper, renderer: Renderer) -> WallpaperView {
+func makeWallpaperView(_ wallpaper: Wallpaper, placement: Placement = .fill, renderer: Renderer) -> WallpaperView {
     switch wallpaper {
     case .scene(let scene): return SceneView(scene: scene, renderer: renderer)
     // A deleted file or an unplugged drive falls back to a scene.
     case .video(let path), .image(let path):
         guard FileManager.default.isReadableFile(atPath: path) else { return SceneView(scene: .gradient, renderer: renderer) }
-        return wallpaper.isImage ? ImageView(path: path) : VideoView(url: URL(fileURLWithPath: path))
+        let view = wallpaper.isImage ? ImageView(path: path) : VideoView(path: path)
+        view.placement = placement
+        return view
     }
 }
 
@@ -71,46 +74,122 @@ func loadImage(_ path: String, longestSide: Int) -> CGImage? {
     return context.makeImage()
 }
 
-final class ImageView: NSView, WallpaperView {
+/// A small still of a video or picture.
+func smallPicture(of wallpaper: Wallpaper, width: Int) -> CGImage? {
+    switch wallpaper {
+    case .scene: return nil
+    case .image(let path): return loadImage(path, longestSide: width)
+    case .video(let path):
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: URL(fileURLWithPath: path)))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: width, height: 0)
+        // A second in, since many videos fade in from black.
+        return (try? generator.copyCGImage(at: CMTime(seconds: 1, preferredTimescale: 600), actualTime: nil)) ?? (try? generator.copyCGImage(at: .zero, actualTime: nil))
+    }
+}
+
+/// A blurred, darkened still that goes behind a picture that doesn't fill the display.
+func makeBackdrop(of wallpaper: Wallpaper) -> CGImage? {
+    guard let small = smallPicture(of: wallpaper, width: 480) else { return nil }
+    let picture = CIImage(cgImage: small), blur = CIFilter.gaussianBlur(), dim = CIFilter.exposureAdjust()
+    blur.inputImage = picture.clampedToExtent()
+    blur.radius = 16
+    dim.inputImage = blur.outputImage
+    dim.ev = -1.3
+    return dim.outputImage.flatMap { CIContext().createCGImage($0, from: picture.extent) }
+}
+
+/// Places a video or picture on the display, over a blurred copy if it doesn't fill it.
+class PictureView: NSView, WallpaperView {
+    let picture: CALayer
+    let backdrop = CALayer()
+    private let wallpaper: Wallpaper
+    private var backdropRequested = false
+    var playing = false
+    var placement = Placement.fill { didSet { if placement != oldValue { place() } } }
+    /// Unknown until the file has been read.
+    var pictureSize: CGSize? { didSet { place() } }
+
+    init(_ wallpaper: Wallpaper, picture: CALayer) {
+        self.wallpaper = wallpaper
+        self.picture = picture
+        super.init(frame: .zero)
+        let root = CALayer()
+        root.masksToBounds = true
+        backdrop.contentsGravity = .resizeAspectFill
+        backdrop.masksToBounds = true
+        root.addSublayer(backdrop)
+        root.addSublayer(picture)
+        layer = root
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func layout() {
+        super.layout()
+        place()
+    }
+
+    private func place() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backdrop.frame = bounds
+        backdrop.isHidden = placement != .fit
+        picture.isHidden = pictureSize == nil
+        picture.frame = placement.frame(for: pictureSize ?? bounds.size, in: bounds)
+        CATransaction.commit()
+        guard placement == .fit, !backdropRequested else { return }
+        backdropRequested = true
+        DispatchQueue.global(qos: .userInitiated).async { [wallpaper, backdrop] in
+            let image = makeBackdrop(of: wallpaper)
+            DispatchQueue.main.async { backdrop.contents = image }
+        }
+    }
+}
+
+final class ImageView: PictureView {
     /// Enough for a 6K display, without keeping a huge photo in memory.
     static let longestSide = 6144
-    var playing = false
 
     init(path: String) {
-        super.init(frame: .zero)
-        let picture = CALayer()
-        picture.contentsGravity = .resizeAspectFill
-        picture.masksToBounds = true
-        layer = picture
-        wantsLayer = true
-        DispatchQueue.global(qos: .userInitiated).async {
+        super.init(.image(path), picture: CALayer())
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let image = loadImage(path, longestSide: Self.longestSide)
-            DispatchQueue.main.async { picture.contents = image }
+            DispatchQueue.main.async {
+                self?.picture.contents = image
+                self?.pictureSize = image.map { CGSize(width: $0.width, height: $0.height) }
+            }
         }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 }
 
-final class VideoView: NSView, WallpaperView {
+final class VideoView: PictureView {
     let player = AVQueuePlayer()
     private let looper: AVPlayerLooper
 
-    init(url: URL) {
-        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
-        super.init(frame: .zero)
+    init(path: String) {
+        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
+        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(asset: asset))
+        let playerLayer = AVPlayerLayer(player: player)
+        playerLayer.videoGravity = .resizeAspectFill
+        super.init(.video(path), picture: playerLayer)
         player.isMuted = true
         // Otherwise the display would never go to sleep.
         player.preventsDisplaySleepDuringVideoPlayback = false
-        let playerLayer = AVPlayerLayer(player: player)
-        playerLayer.videoGravity = .resizeAspectFill
-        layer = playerLayer
-        wantsLayer = true
+        Task { @MainActor [weak self] in
+            guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+                  let (size, turn) = try? await track.load(.naturalSize, .preferredTransform) else { return }
+            let shown = CGRect(origin: .zero, size: size).applying(turn)
+            self?.pictureSize = shown.size
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    var playing = false {
+    override var playing: Bool {
         didSet { if playing { player.play() } else { player.pause() } }
     }
 }
